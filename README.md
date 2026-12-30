@@ -8,18 +8,7 @@
 
 लिखो, अपने हाथ से
 
-[![CI](https://github.com/Sunilkr1/likhavat/actions/workflows/ci.yml/badge.svg)](https://github.com/Sunilkr1/likhavat/actions/workflows/ci.yml)
-![Platform](https://img.shields.io/badge/platform-Android-3DDC84)
-![Flutter](https://img.shields.io/badge/Flutter-3.50-02569B)
-![License](https://img.shields.io/badge/license-source--available-4338CA)
-
 </div>
-
-![Writing page with gold and neon ink, shapes and stickers](docs/screenshots/write.png)
-
-| Home | Privacy |
-| --- | --- |
-| ![Home screen with folders and notebooks](docs/screenshots/home.png) | ![Privacy policy](docs/screenshots/privacy.png) |
 
 ## Features
 
