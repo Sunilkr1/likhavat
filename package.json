@@ -1,0 +1,11 @@
+{
+  "name": "likhavat-git-hooks",
+  "private": true,
+  "description": "Git hooks only. The app itself is Flutter.",
+  "scripts": {
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "husky": "^9.1.7"
+  }
+}

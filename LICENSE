@@ -1,0 +1,33 @@
+Likhavat Source-Available License
+
+Copyright (c) 2026 The Likhavat developer. All rights reserved.
+
+This source code is published so that anyone can read it and check what the
+app does. It is not open source software.
+
+You may:
+
+1. View and read the source code.
+2. Fork the repository on the hosting service, only as far as that service's
+   terms require, and to propose changes to the original project.
+3. Install and use the official builds of the app free of charge.
+
+Without prior written permission from the copyright holder you may not:
+
+1. Copy, modify, translate or merge the source code or any part of it, except
+   as needed for point 2 above.
+2. Publish, distribute, sublicense, sell or host the source code, builds made
+   from it, or works based on it.
+3. Use the source code or builds made from it in another product or service,
+   whether or not it is commercial.
+4. Use the name "Likhavat", its logo or its icons for anything else.
+
+By proposing a change you confirm that you may do so, and you allow the
+copyright holder to use, change and distribute it as part of Likhavat.
+
+Third-party components, including the fonts in assets/fonts, remain under
+their own licenses. Nothing here limits rights you have by law.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. TO THE EXTENT PERMITTED BY LAW, THE COPYRIGHT HOLDER IS NOT LIABLE
+FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.
