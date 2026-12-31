@@ -60,4 +60,4 @@ key.properties
 *.aab
 
 # Design reference, not ours to publish
-/image.png
+/image*.png

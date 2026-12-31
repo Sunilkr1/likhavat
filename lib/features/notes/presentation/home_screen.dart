@@ -1,17 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/widgets/dialogs.dart';
-import '../../../core/widgets/glass.dart';
-import '../../folders/application/folders_providers.dart';
 import '../../folders/presentation/app_sidebar.dart';
-import '../../settings/application/settings_controller.dart';
 import '../application/notes_providers.dart';
 import '../domain/note.dart';
 import '../domain/notes_filter.dart';
 import 'create_note.dart';
-import 'home_overview.dart';
+import 'home_folders.dart';
+import 'home_header.dart';
 import 'note_card.dart';
+import 'start_cards.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -22,145 +20,59 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final wide = MediaQuery.sizeOf(context).width >= _sidebarBreakpoint;
-    final filter = ref.watch(notesFilterProvider);
-    final inTrash = filter.section == NotesSection.trash;
-    return GlassBackdrop(
-      child: Row(
+    final inTrash =
+        ref.watch(notesFilterProvider).section == NotesSection.trash;
+    final page = Scaffold(
+      backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
+      drawer: wide
+          ? null
+          : Drawer(
+              child: Builder(
+                builder: (context) => AppSidebar(
+                  onNavigate: () => Scaffold.of(context).closeDrawer(),
+                ),
+              ),
+            ),
+      body: Stack(
         children: [
-          if (wide) const SizedBox(width: 300, child: AppSidebar()),
-          Expanded(
-            child: Scaffold(
-              backgroundColor: Colors.transparent,
-              drawer: wide
-                  ? null
-                  : Drawer(
-                      child: Builder(
-                        builder: (context) => AppSidebar(
-                          onNavigate: () => Scaffold.of(context).closeDrawer(),
-                        ),
-                      ),
-                    ),
-              appBar: AppBar(
-                backgroundColor: Colors.transparent,
-                title: Text(_title(ref, filter)),
-                actions: [
-                  const _SortMenu(),
-                  if (inTrash)
-                    TextButton(
-                      onPressed: () => _emptyTrash(context, ref),
-                      child: const Text('Empty trash'),
-                    ),
-                  const SizedBox(width: 8),
-                ],
-              ),
-              body: const Column(
-                children: [
-                  _SearchField(),
-                  Expanded(child: _NotesGrid()),
-                ],
-              ),
-              floatingActionButton: inTrash ? null : const _NewNoteButton(),
+          const HomeGlow(),
+          SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                Builder(
+                  builder: (context) => HomeHeader(
+                    onOpenMenu: wide
+                        ? null
+                        : () => Scaffold.of(context).openDrawer(),
+                  ),
+                ),
+                const Expanded(child: _NotesGrid()),
+              ],
             ),
           ),
         ],
       ),
+      floatingActionButton: inTrash ? null : const _NewNoteButton(),
     );
-  }
-
-  String _title(WidgetRef ref, NotesFilter filter) => switch (filter.section) {
-    NotesSection.all => 'All notes',
-    NotesSection.favorites => 'Favourites',
-    NotesSection.trash => 'Trash',
-    NotesSection.folder =>
-      (ref.watch(foldersProvider).value ?? const [])
-              .where((f) => f.id == filter.folderId)
-              .firstOrNull
-              ?.name ??
-          'Folder',
-  };
-
-  Future<void> _emptyTrash(BuildContext context, WidgetRef ref) async {
-    final repository = ref.read(notesRepositoryProvider);
-    final confirmed = await confirmDialog(
-      context,
-      title: 'Empty trash?',
-      message: 'All notes in the trash will be deleted forever.',
-      action: 'Delete all',
-    );
-    if (confirmed) await repository.emptyTrash();
-  }
-}
-
-class _SearchField extends ConsumerStatefulWidget {
-  const _SearchField();
-
-  @override
-  ConsumerState<_SearchField> createState() => _SearchFieldState();
-}
-
-class _SearchFieldState extends ConsumerState<_SearchField> {
-  final _controller = TextEditingController();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _search(String query) =>
-      ref.read(notesFilterProvider.notifier).search(query);
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-    child: ValueListenableBuilder(
-      valueListenable: _controller,
-      builder: (context, value, _) => TextField(
-        controller: _controller,
-        onChanged: _search,
-        textInputAction: TextInputAction.search,
-        decoration: InputDecoration(
-          hintText: 'Search notes',
-          prefixIcon: const Icon(Icons.search),
-          suffixIcon: value.text.isEmpty
-              ? null
-              : IconButton(
-                  tooltip: 'Clear search',
-                  icon: const Icon(Icons.close),
-                  onPressed: () {
-                    _controller.clear();
-                    _search('');
-                  },
-                ),
-          filled: true,
-          fillColor: Theme.of(context).colorScheme.surfaceContainer
-              .withValues(alpha: 0.7),
-          border: const OutlineInputBorder(
-            borderRadius: BorderRadius.all(Radius.circular(12)),
-            borderSide: BorderSide.none,
+    if (!wide) return page;
+    return Row(
+      children: [
+        SizedBox(
+          width: 280 + MediaQuery.paddingOf(context).left,
+          child: MediaQuery.removePadding(
+            context: context,
+            removeRight: true,
+            child: const AppSidebar(),
           ),
         ),
-      ),
-    ),
-  );
-}
-
-class _SortMenu extends ConsumerWidget {
-  const _SortMenu();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(settingsProvider);
-    return PopupMenuButton<NotesSort>(
-      tooltip: 'Sort by',
-      icon: const Icon(Icons.sort),
-      initialValue: settings.sort,
-      onSelected: (sort) => ref
-          .read(settingsProvider.notifier)
-          .update(settings.copyWith(sort: sort)),
-      itemBuilder: (_) => [
-        for (final sort in NotesSort.values)
-          PopupMenuItem(value: sort, child: Text(sort.label)),
+        Expanded(
+          child: MediaQuery.removePadding(
+            context: context,
+            removeLeft: true,
+            child: page,
+          ),
+        ),
       ],
     );
   }
@@ -183,23 +95,21 @@ class _NotesGrid extends ConsumerWidget {
     final filter = ref.watch(notesFilterProvider);
     final overview =
         filter.section == NotesSection.all && filter.query.trim().isEmpty;
-    if (notes.isEmpty && !overview) return const _EmptyState();
     return CustomScrollView(
       slivers: [
         if (overview)
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            sliver: SliverToBoxAdapter(
-              child: HomeOverview(latest: _latest(notes)),
-            ),
+          const SliverPadding(
+            padding: EdgeInsets.symmetric(horizontal: 20),
+            sliver: SliverToBoxAdapter(child: HomeFolders()),
           ),
         if (notes.isEmpty)
-          const SliverToBoxAdapter(
-            child: Padding(padding: EdgeInsets.all(24), child: _EmptyState()),
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: overview ? const StartCards() : const _EmptyState(),
           )
         else
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
             sliver: SliverGrid.builder(
               gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: 210,
@@ -215,10 +125,6 @@ class _NotesGrid extends ConsumerWidget {
       ],
     );
   }
-
-  static Note? _latest(List<Note> notes) => notes.isEmpty
-      ? null
-      : notes.reduce((a, b) => a.updatedAt.isAfter(b.updatedAt) ? a : b);
 }
 
 class _EmptyState extends ConsumerWidget {
@@ -232,7 +138,7 @@ class _EmptyState extends ConsumerWidget {
         : switch (filter.section) {
             NotesSection.trash => 'Trash is empty',
             NotesSection.favorites => 'Star a note to find it here',
-            _ => 'No notes yet. Tap New note to start.',
+            _ => 'No notes here yet',
           };
     return Center(
       child: Text(message, style: Theme.of(context).textTheme.bodyLarge),
@@ -264,10 +170,11 @@ class _NewNoteButton extends ConsumerWidget {
         child: const Text('Write on a PDF'),
       ),
     ],
-    builder: (_, menu, _) => FloatingActionButton.extended(
+    builder: (_, menu, _) => FloatingActionButton(
+      tooltip: 'New note',
+      shape: const CircleBorder(),
       onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-      icon: const Icon(Icons.add),
-      label: const Text('New note'),
+      child: const Icon(Icons.add, size: 28),
     ),
   );
 }

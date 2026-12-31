@@ -21,7 +21,7 @@ class NoteTabs extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final notes = ref.watch(openNotesProvider).value ?? const [];
     return Material(
-      color: scheme.surfaceContainerHighest,
+      color: scheme.surface,
       child: SafeArea(
         bottom: false,
         child: SizedBox(

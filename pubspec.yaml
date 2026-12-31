@@ -1,7 +1,7 @@
 name: likhavat
 description: Ad-free handwriting and notes app for Android tablets.
 publish_to: 'none'
-version: 1.1.0+2
+version: 1.2.1+4
 
 environment:
   sdk: ^3.14.4
@@ -40,11 +40,15 @@ flutter:
     - PRIVACY.md
     - TERMS.md
     - assets/fonts/Inter-OFL.txt
+    - assets/fonts/Lora-OFL.txt
     - assets/fonts/NotoSansDevanagari-OFL.txt
   fonts:
     - family: Inter
       fonts:
         - asset: assets/fonts/Inter.ttf
+    - family: Lora
+      fonts:
+        - asset: assets/fonts/Lora.ttf
     - family: NotoSansDevanagari
       fonts:
         - asset: assets/fonts/NotoSansDevanagari.ttf

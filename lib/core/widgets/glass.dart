@@ -61,7 +61,10 @@ class Glass extends StatelessWidget {
                 color: Colors.white.withValues(alpha: dark ? 0.16 : 0.8),
               ),
             ),
-            child: child,
+            child: CustomPaint(
+              painter: _LiquidEdge(radius, dark ? 0.25 : 1),
+              child: child,
+            ),
           ),
         ),
       ),
@@ -69,38 +72,47 @@ class Glass extends StatelessWidget {
   }
 }
 
-/// Soft colours behind the home screen, so its glass has something to show.
-class GlassBackdrop extends StatelessWidget {
-  const GlassBackdrop({required this.child, super.key});
-  final Widget child;
+/// Light caught by a thick rim: bright above, a thin glint below.
+class _LiquidEdge extends CustomPainter {
+  const _LiquidEdge(this.radius, this.strength);
+  final double radius;
+  final double strength;
 
   @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    Widget glow(Alignment center, Color color) => Positioned.fill(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: RadialGradient(
-            center: center,
-            radius: 0.9,
-            colors: [
-              color.withValues(alpha: dark ? 0.3 : 0.34),
-              color.withValues(alpha: 0),
-            ],
-          ),
-        ),
-      ),
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    Color light(double alpha) =>
+        Colors.white.withValues(alpha: alpha * strength);
+    final rim = RRect.fromRectAndRadius(
+      rect.deflate(2),
+      Radius.circular(radius - 2),
     );
-    return ColoredBox(
-      color: Theme.of(context).colorScheme.surface,
-      child: Stack(
-        children: [
-          glow(const Alignment(-1, -0.9), const Color(0xFF6AA8FF)),
-          glow(const Alignment(1, -0.4), const Color(0xFFB49BFF)),
-          glow(const Alignment(-0.2, 1.1), const Color(0xFFFFB59E)),
-          child,
-        ],
-      ),
-    );
+    canvas
+      ..drawRRect(
+        rim,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [light(0.8), light(0), light(0.45)],
+            stops: [0, 0.5, 1],
+          ).createShader(rect),
+      )
+      ..drawRRect(
+        rim,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [light(0.35), light(0)],
+            stops: [0, 0.45],
+          ).createShader(rect),
+      );
   }
+
+  @override
+  bool shouldRepaint(_LiquidEdge oldDelegate) =>
+      oldDelegate.radius != radius || oldDelegate.strength != strength;
 }

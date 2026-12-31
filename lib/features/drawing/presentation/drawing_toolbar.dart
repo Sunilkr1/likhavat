@@ -5,63 +5,66 @@ import '../../../core/widgets/glass.dart';
 import '../../handwriting/domain/ink_layout.dart';
 import '../application/drawing_controller.dart';
 import '../domain/page_block.dart';
-import '../domain/premium_ink.dart';
 import '../domain/shapes.dart';
 import '../domain/stroke.dart';
 import 'color_dialog.dart';
+import 'ink_dot.dart';
 import 'pen_picture.dart';
 import 'shape_icon.dart';
 import 'sticker_picker.dart';
 
-/// Rounded glass bar floating over the page.
-class FloatingPill extends StatelessWidget {
-  const FloatingPill({required this.children, super.key});
+/// Round-ended glass bar floating over the page. Scrolls sideways when its
+/// contents do not fit.
+class GlassBar extends StatelessWidget {
+  const GlassBar({required this.children, super.key});
 
-  static const height = 54.0;
+  static const height = 48.0;
 
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: height,
-    child: Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Positioned.fill(
-          child: ValueListenableBuilder(
-            valueListenable: PenActivity.of(context),
-            builder: (_, writing, _) =>
-                Glass(live: !writing, child: const SizedBox.expand()),
-          ),
-        ),
-        // Cuts the pens at the lower edge but lets the chosen one stick out.
-        ClipPath(
-          clipper: const _OpenTop(),
+  Widget build(BuildContext context) {
+    final ink = Theme.of(context).colorScheme.onSurface;
+    return SizedBox(
+      height: height,
+      child: ValueListenableBuilder(
+        valueListenable: PenActivity.of(context),
+        builder: (_, writing, child) =>
+            Glass(radius: height / 2, live: !writing, child: child!),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(height / 2),
           child: Material(
             type: MaterialType.transparency,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              clipBehavior: Clip.none,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: SizedBox(
-                height: height,
-                child: IconButtonTheme(
-                  data: IconButtonThemeData(
-                    style: IconButton.styleFrom(
-                      minimumSize: const Size(42, 48),
-                      padding: EdgeInsets.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            child: IconButtonTheme(
+              data: IconButtonThemeData(
+                style: ButtonStyle(
+                  minimumSize: const WidgetStatePropertyAll(Size(39, 40)),
+                  iconSize: const WidgetStatePropertyAll(22),
+                  padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  foregroundColor: WidgetStateProperty.resolveWith(
+                    (states) => ink.withValues(
+                      alpha: states.contains(WidgetState.disabled) ? 0.3 : 1,
                     ),
                   ),
-                  child: Row(children: children),
+                  backgroundColor: WidgetStateProperty.resolveWith(
+                    (states) => states.contains(WidgetState.selected)
+                        ? ink.withValues(alpha: 0.11)
+                        : null,
+                  ),
                 ),
+              ),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                child: Row(children: children),
               ),
             ),
           ),
         ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
 /// Tells the bars when the pen is down, so they stop blurring meanwhile.
@@ -77,38 +80,20 @@ class PenActivity extends InheritedWidget {
       oldWidget.writing != writing;
 }
 
-class _OpenTop extends CustomClipper<Path> {
-  const _OpenTop();
+const _divider = SizedBox(height: 26, child: VerticalDivider(width: 11));
 
-  @override
-  Path getClip(Size size) => Path()
-    ..addRRect(
-      RRect.fromLTRBAndCorners(
-        0,
-        -24,
-        size.width,
-        size.height,
-        bottomLeft: Radius.circular(size.height / 2),
-        bottomRight: Radius.circular(size.height / 2),
-      ),
-    );
+/// Pens and tools, between the [leading] and [trailing] buttons.
+class ToolBar extends StatelessWidget {
+  const ToolBar({
+    required this.controller,
+    required this.leading,
+    required this.trailing,
+    super.key,
+  });
 
-  @override
-  bool shouldReclip(_OpenTop oldClipper) => false;
-}
-
-/// Tools and drawn pens.
-class ToolPill extends StatelessWidget {
-  const ToolPill({required this.controller, super.key});
   final DrawingController controller;
-
-  static const _icons = {
-    DrawingTool.lasso: Icons.highlight_alt,
-    DrawingTool.shape: Icons.category_outlined,
-    DrawingTool.text: Icons.title,
-    DrawingTool.tape: Icons.visibility_off_outlined,
-    DrawingTool.sticker: Icons.emoji_emotions_outlined,
-  };
+  final List<Widget> leading;
+  final List<Widget> trailing;
 
   static const _pens = [
     DrawingTool.pen,
@@ -119,69 +104,69 @@ class ToolPill extends StatelessWidget {
     DrawingTool.eraser,
   ];
 
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return FloatingPill(
-      children: [
-        for (final MapEntry(key: tool, value: icon) in _icons.entries)
-          IconButton(
-            tooltip: tool.label,
-            isSelected: controller.tool == tool,
-            style: IconButton.styleFrom(
-              foregroundColor: controller.tool == tool
-                  ? scheme.primary
-                  : scheme.onSurface,
-              backgroundColor: controller.tool == tool
-                  ? scheme.secondaryContainer
-                  : null,
-            ),
-            onPressed: () => controller.tool = tool,
-            icon: Icon(icon),
-          ),
-        const SizedBox(height: 28, child: VerticalDivider(width: 17)),
-        for (final tool in _pens) _pen(tool),
-      ],
-    );
-  }
+  static const _icons = {
+    DrawingTool.lasso: Icons.highlight_alt,
+    DrawingTool.shape: Icons.category_outlined,
+    DrawingTool.text: Icons.title,
+    DrawingTool.tape: Icons.visibility_off_outlined,
+    DrawingTool.sticker: Icons.emoji_emotions_outlined,
+  };
 
-  Widget _pen(DrawingTool tool) {
-    final selected = controller.tool == tool;
-    return Tooltip(
-      message: tool.label,
-      child: Semantics(
-        button: true,
-        selected: selected,
-        label: tool.label,
-        excludeSemantics: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => controller.tool = tool,
-          child: SizedBox(
-            width: 40,
-            height: FloatingPill.height,
-            child: OverflowBox(
-              alignment: Alignment.topCenter,
-              maxHeight: PenPicture.size.height,
-              child: AnimatedSlide(
-                duration: const Duration(milliseconds: 160),
-                offset: Offset(0, selected ? -0.12 : 0.2),
-                child: PenPicture(
-                  tool: tool,
-                  color: controller.colorOf(tool) ?? 0xFFFF9C9C,
-                ),
-              ),
-            ),
-          ),
+  @override
+  Widget build(BuildContext context) => GlassBar(
+    children: [
+      ...leading,
+      _divider,
+      for (final tool in _pens)
+        _button(
+          tool,
+          PenPicture(tool: tool, color: controller.colorOf(tool) ?? 0xFFFF9C9C),
         ),
-      ),
-    );
-  }
+      for (final MapEntry(key: tool, value: icon) in _icons.entries)
+        _button(tool, Icon(icon)),
+      _divider,
+      ...trailing,
+    ],
+  );
+
+  Widget _button(DrawingTool tool, Widget icon) => IconButton(
+    tooltip: tool.label,
+    isSelected: controller.tool == tool,
+    onPressed: () => controller.tool = tool,
+    icon: icon,
+  );
 }
 
-/// Choices of the current tool: shapes, stickers, inks, thickness.
-class OptionsPill extends StatelessWidget {
-  const OptionsPill({
+const _plainInks = {
+  'Black': 0xFF1B1B1F,
+  'Grey': 0xFF6B7280,
+  'White': 0xFFFFFFFF,
+  'Red': 0xFFE11D48,
+  'Orange': 0xFFF97316,
+  'Yellow': 0xFFFFD60A,
+  'Green': 0xFF16A34A,
+  'Teal': 0xFF0D9488,
+  'Sky': 0xFF0EA5E9,
+  'Blue': 0xFF1D4ED8,
+  'Purple': 0xFF7C3AED,
+  'Pink': 0xFFEC4899,
+};
+
+const _neonInks = {
+  'Neon red': 0xFFFF1030,
+  'Neon orange': 0xFFFF6D00,
+  'Neon yellow': 0xFFFFE600,
+  'Neon green': 0xFF1FE814,
+  'Neon cyan': 0xFF00D9FF,
+  'Neon blue': 0xFF2962FF,
+  'Neon violet': 0xFFB026FF,
+  'Neon pink': 0xFFFF1FC7,
+};
+
+/// Choices of the current tool: shapes, stickers, thickness, inks. Gone when
+/// there is nothing to choose.
+class OptionsBar extends StatelessWidget {
+  const OptionsBar({
     required this.controller,
     required this.onEditBlock,
     required this.onOpenLink,
@@ -196,32 +181,6 @@ class OptionsPill extends StatelessWidget {
   final ValueChanged<List<Stroke>> onReadInk;
   final VoidCallback onAddPhoto;
 
-  static const _colors = {
-    'Black': 0xFF1B1B1F,
-    'Grey': 0xFF6B7280,
-    'White': 0xFFFFFFFF,
-    'Red': 0xFFE11D48,
-    'Orange': 0xFFF97316,
-    'Yellow': 0xFFFFD60A,
-    'Green': 0xFF16A34A,
-    'Teal': 0xFF0D9488,
-    'Sky': 0xFF0EA5E9,
-    'Blue': 0xFF1D4ED8,
-    'Purple': 0xFF7C3AED,
-    'Pink': 0xFFEC4899,
-  };
-
-  static const _neon = {
-    'Neon red': 0xFFFF1030,
-    'Neon orange': 0xFFFF6D00,
-    'Neon yellow': 0xFFFFE600,
-    'Neon green': 0xFF1FE814,
-    'Neon cyan': 0xFF00D9FF,
-    'Neon blue': 0xFF2962FF,
-    'Neon violet': 0xFFB026FF,
-    'Neon pink': 0xFFFF1FC7,
-  };
-
   /// Tools whose ink can shimmer.
   static const _premiumTools = {
     DrawingTool.pen,
@@ -234,7 +193,8 @@ class OptionsPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tool = controller.tool;
-    return FloatingPill(
+    if (tool == DrawingTool.text) return const SizedBox.shrink();
+    return GlassBar(
       children: [
         if (tool == DrawingTool.shape) ..._shapes(context),
         if (tool == DrawingTool.sticker) ..._stickers(context),
@@ -277,8 +237,7 @@ class OptionsPill extends StatelessWidget {
             label: const Text('Erase all'),
           ),
         ],
-        if (_hasInk) ..._swatches(context),
-        if (tool.hasWidth)
+        if (tool == DrawingTool.eraser)
           SizedBox(
             width: 170,
             child: Slider(
@@ -287,16 +246,44 @@ class OptionsPill extends StatelessWidget {
               value: controller.width,
               onChanged: (value) => controller.width = value,
             ),
-          ),
+          )
+        else if (tool.hasWidth) ...[
+          ..._thickness(context),
+          _divider,
+        ],
+        if (controller.takesInk) ..._inks(context),
       ],
     );
   }
 
-  bool get _hasInk => switch (controller.tool) {
-    DrawingTool.eraser || DrawingTool.sticker => false,
-    DrawingTool.lasso => controller.hasSelection,
-    _ => true,
-  };
+  /// Thickness of the three bars, as parts of the tool's range.
+  static const _widths = {'Thin': 0.08, 'Medium': 0.3, 'Thick': 0.65};
+
+  List<Widget> _thickness(BuildContext context) {
+    final tool = controller.tool;
+    final range = tool.maxWidth - tool.minWidth;
+    final part = (controller.width - tool.minWidth) / range;
+    final nearest = _widths.values.reduce(
+      (a, b) => (a - part).abs() <= (b - part).abs() ? a : b,
+    );
+    return [
+      for (final (index, MapEntry(key: name, value: at))
+          in _widths.entries.indexed)
+        IconButton(
+          tooltip: name,
+          isSelected: at == nearest,
+          onPressed: () => controller.width = tool.minWidth + range * at,
+          icon: Container(
+            width: 24,
+            height: 3.0 + index * 3,
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.onSurface,
+              borderRadius: BorderRadius.circular(5),
+            ),
+          ),
+        ),
+    ];
+  }
 
   List<Widget> _shapes(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -455,80 +442,60 @@ class OptionsPill extends StatelessWidget {
     ];
   }
 
-  List<Widget> _swatches(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+  static const _quickInks = ['Black', 'Blue', 'Red', 'Green', 'Orange'];
+
+  List<Widget> _inks(BuildContext context) {
     final current = controller.color;
-    final premium = _premiumTools.contains(controller.tool);
-    final colors = controller.tool == DrawingTool.laser ? _neon : _colors;
-    final known =
-        colors.containsValue(current) ||
-        (premium && current != null && PremiumInk.of(current) != null);
-    Widget swatch(String name, int color, [PremiumInk? ink]) => Tooltip(
-      message: name,
-      child: InkResponse(
-        radius: 22,
-        onTap: () => controller.color = color,
-        child: SizedBox(
-          width: 38,
-          height: 48,
-          child: Center(
-            child: Container(
-              width: 30,
-              height: 30,
-              padding: const EdgeInsets.all(2.5),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  width: 2.5,
-                  color: color == current ? scheme.primary : Colors.transparent,
-                ),
-              ),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Color(color),
-                  gradient: ink == null
-                      ? null
-                      : LinearGradient(
-                          begin: Alignment.bottomRight,
-                          end: Alignment.topLeft,
-                          colors: ink.colors,
-                        ),
-                  border: Border.all(color: scheme.outlineVariant, width: 0.5),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+    final all = controller.tool == DrawingTool.laser ? _neonInks : _plainInks;
+    final quick = controller.tool == DrawingTool.laser
+        ? all.entries.toList()
+        : [for (final name in _quickInks) MapEntry(name, all[name]!)];
+    if (current != null && quick.every((ink) => ink.value != current)) {
+      quick.add(MapEntry('Your colour', current));
+    }
     return [
-      if (premium) ...[
-        for (final ink in PremiumInk.values) swatch(ink.label, ink.base, ink),
-        const SizedBox(height: 28, child: VerticalDivider(width: 13)),
-      ],
-      for (final MapEntry(key: name, value: color) in colors.entries)
-        swatch(name, color),
-      if (current != null && !known) swatch('Your colour', current),
+      for (final MapEntry(key: name, value: color) in quick)
+        InkDot(
+          name: name,
+          color: color,
+          selected: color == current,
+          onTap: () => controller.color = color,
+        ),
       IconButton(
-        tooltip: 'Mix a colour',
+        tooltip: 'All colours',
         onPressed: () async => controller.color = await showColorDialog(
           context,
-          current ?? _colors['Blue']!,
+          current ?? _plainInks['Blue']!,
+          inks: all,
+          shimmering: _premiumTools.contains(controller.tool),
         ),
-        icon: const Icon(Icons.palette_outlined),
+        icon: const DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: SweepGradient(
+              colors: [
+                Color(0xFFFF3B30),
+                Color(0xFFFFCC00),
+                Color(0xFF34C759),
+                Color(0xFF32ADE6),
+                Color(0xFF8E5CF7),
+                Color(0xFFFF3B30),
+              ],
+            ),
+          ),
+          child: SizedBox.square(dimension: 24),
+        ),
       ),
     ];
   }
 }
 
-/// Page number and page buttons.
-class PagesPill extends StatelessWidget {
-  const PagesPill({
+/// Page number and page buttons, in the lower corner.
+class PagesBar extends StatelessWidget {
+  const PagesBar({
     required this.page,
     required this.pageCount,
     required this.onOpenPage,
-    required this.onAddPage,
     required this.onShowPages,
     super.key,
   });
@@ -536,11 +503,10 @@ class PagesPill extends StatelessWidget {
   final int page;
   final int pageCount;
   final ValueChanged<int> onOpenPage;
-  final VoidCallback onAddPage;
   final VoidCallback onShowPages;
 
   @override
-  Widget build(BuildContext context) => FloatingPill(
+  Widget build(BuildContext context) => GlassBar(
     children: [
       IconButton(
         tooltip: 'Previous page',
@@ -548,21 +514,18 @@ class PagesPill extends StatelessWidget {
         icon: const Icon(Icons.chevron_left),
       ),
       TextButton(
-        onPressed: onShowPages,
-        child: Tooltip(
-          message: 'All pages',
-          child: Text('${page + 1} / $pageCount'),
+        style: TextButton.styleFrom(
+          foregroundColor: Theme.of(context).colorScheme.onSurface,
+          minimumSize: const Size(48, 40),
+          padding: EdgeInsets.zero,
         ),
+        onPressed: onShowPages,
+        child: Text('${page + 1} / $pageCount'),
       ),
       IconButton(
         tooltip: 'Next page',
         onPressed: page < pageCount - 1 ? () => onOpenPage(page + 1) : null,
         icon: const Icon(Icons.chevron_right),
-      ),
-      IconButton(
-        tooltip: 'Add page',
-        onPressed: onAddPage,
-        icon: const Icon(Icons.note_add_outlined),
       ),
     ],
   );

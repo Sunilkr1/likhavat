@@ -91,10 +91,16 @@ class _DrawingCanvasState extends State<DrawingCanvas>
       kind == PointerDeviceKind.stylus ||
       kind == PointerDeviceKind.invertedStylus;
 
+  /// Pens measure far more force than anyone uses: on the Pad Go 2, normal
+  /// writing stays near 8% and hard strokes near 35%.
+  static const _firmForce = 0.35;
+
+  /// Spreads the force people really use over the whole range of widths.
   static double _pressure(PointerEvent event) {
     final range = event.pressureMax - event.pressureMin;
     if (!_isStylus(event.kind) || range <= 0) return 0.5;
-    return (event.pressure - event.pressureMin) / range;
+    final force = (event.pressure - event.pressureMin) / range;
+    return math.sqrt((force / _firmForce).clamp(0.0, 1.0));
   }
 
   void _onDown(PointerDownEvent event) {

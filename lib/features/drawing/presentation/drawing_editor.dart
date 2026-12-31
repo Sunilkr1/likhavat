@@ -53,6 +53,9 @@ class _DrawingEditorState extends ConsumerState<DrawingEditor>
   late final _controller = DrawingController(_drawings, widget.note.id);
   late String _title = widget.note.title;
   bool _browserOpen = false;
+
+  /// The open menu, if any.
+  MenuController? _openMenu;
   late var _document = DrawingDocument.decode(widget.note.content);
   bool _detailsChanged = false;
 
@@ -182,15 +185,18 @@ class _DrawingEditorState extends ConsumerState<DrawingEditor>
     );
     if (paper == null || !mounted) return;
     _changeDetails(_document.setPaper(page, paper));
-    _controller.adaptInkTo(dark: paper == PaperStyle.dark);
+    _adaptInk();
   }
 
   Future<void> _openPage(int page) async {
     await _controller.openPage(page);
-    if (!mounted) return;
-    final paper = _document.pages[_controller.page].paper;
-    _controller.adaptInkTo(dark: paper == PaperStyle.dark);
+    if (mounted) _adaptInk();
   }
+
+  /// Keeps the pen visible on the paper of the current page.
+  void _adaptInk() => _controller.adaptInkTo(
+    dark: _document.pages[_controller.page].paper == PaperStyle.dark,
+  );
 
   Future<DrawingDocument> _movePage(int from, int to) async {
     await flush();
@@ -375,8 +381,35 @@ class _DrawingEditorState extends ConsumerState<DrawingEditor>
     );
   }
 
-  Widget _insertMenu() => MenuAnchor(
-    menuChildren: [
+  /// Menu of a bar. While it is open, the page takes no ink and going back
+  /// only closes the menu.
+  Widget _barMenu({
+    required MenuController controller,
+    required String tooltip,
+    required IconData icon,
+    required List<Widget> children,
+  }) => MenuAnchor(
+    controller: controller,
+    onOpen: () => setState(() => _openMenu = controller),
+    onClose: () {
+      if (mounted && _openMenu == controller) setState(() => _openMenu = null);
+    },
+    menuChildren: children,
+    builder: (_, menu, _) => IconButton(
+      tooltip: tooltip,
+      icon: Icon(icon),
+      onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+    ),
+  );
+
+  final _insertMenuController = MenuController();
+  final _moreMenuController = MenuController();
+
+  Widget _insertMenu() => _barMenu(
+    controller: _insertMenuController,
+    tooltip: 'Insert',
+    icon: Icons.add,
+    children: [
       for (final (icon, label, action) in [
         (
           Icons.photo_library_outlined,
@@ -398,11 +431,6 @@ class _DrawingEditorState extends ConsumerState<DrawingEditor>
           child: Text(label),
         ),
     ],
-    builder: (_, menu, _) => IconButton(
-      tooltip: 'Insert',
-      icon: const Icon(Icons.add_circle_outline),
-      onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-    ),
   );
 
   Future<void> _export() async {
@@ -437,7 +465,9 @@ class _DrawingEditorState extends ConsumerState<DrawingEditor>
     await flush();
     final updated = _document.removePage(_controller.page);
     await _controller.deletePage(updated);
-    if (mounted) setState(() => _document = updated);
+    if (!mounted) return;
+    setState(() => _document = updated);
+    _adaptInk();
   }
 
   void _toggleFingerDrawing() {
@@ -457,8 +487,11 @@ class _DrawingEditorState extends ConsumerState<DrawingEditor>
     showMessage(context, 'Added to the page');
   }
 
-  Widget _moreMenu(bool fingerDrawing) => MenuAnchor(
-    menuChildren: [
+  Widget _moreMenu(AppSettings settings) => _barMenu(
+    controller: _moreMenuController,
+    tooltip: 'More',
+    icon: Icons.more_horiz,
+    children: [
       for (final (icon, label, action) in [
         (Icons.drive_file_rename_outline, 'Rename note', _rename),
         (Icons.dashboard_customize_outlined, 'Page type', _changePaper),
@@ -470,7 +503,7 @@ class _DrawingEditorState extends ConsumerState<DrawingEditor>
           child: Text(label),
         ),
       CheckboxMenuButton(
-        value: fingerDrawing,
+        value: settings.fingerDrawing,
         onChanged: (_) => _toggleFingerDrawing(),
         child: const Text('Draw with finger'),
       ),
@@ -480,145 +513,140 @@ class _DrawingEditorState extends ConsumerState<DrawingEditor>
         child: const Text('Delete page'),
       ),
     ],
-    builder: (_, menu, _) => IconButton(
-      tooltip: 'More',
-      icon: const Icon(Icons.more_horiz),
-      onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-    ),
   );
 
-  Widget _notePill(AppSettings settings) => FloatingPill(
-    children: [
-      BackButton(onPressed: () => Navigator.of(context).pop()),
-      IconButton(
-        tooltip: 'Undo',
-        onPressed: _controller.canUndo ? _controller.undo : null,
-        icon: const Icon(Icons.undo),
-      ),
-      IconButton(
-        tooltip: 'Redo',
-        onPressed: _controller.canRedo ? _controller.redo : null,
-        icon: const Icon(Icons.redo),
-      ),
-      for (final (on, tooltip, icon, selectedIcon, action) in [
-        (
-          settings.pageLocked,
-          settings.pageLocked ? 'Unlock page' : 'Lock page',
-          Icons.lock_open,
-          Icons.lock,
-          _toggleLock,
-        ),
-        (
-          settings.smartScript,
-          settings.smartScript ? 'Smart Script is on' : 'Smart Script is off',
-          Icons.auto_awesome_outlined,
-          Icons.auto_awesome,
-          _toggleSmartScript,
-        ),
-        (
-          _browserOpen,
-          'Search the web',
-          Icons.public,
-          Icons.public,
-          () => setState(() => _browserOpen = !_browserOpen),
-        ),
-      ])
-        IconButton(
-          tooltip: tooltip,
-          isSelected: on,
-          style: on
-              ? IconButton.styleFrom(
-                  backgroundColor: Theme.of(context)
-                      .colorScheme
-                      .secondaryContainer,
-                  foregroundColor: Theme.of(context).colorScheme.primary,
-                )
-              : null,
-          icon: Icon(icon),
-          selectedIcon: Icon(selectedIcon),
-          onPressed: action,
-        ),
-      _insertMenu(),
-      _moreMenu(settings.fingerDrawing),
-    ],
-  );
+  static const _barGap = 8.0;
 
-  /// Below this width the bars need one more row.
-  static const _oneRowWidth = 1150.0;
-  static const _barGap = 10.0;
-
-  Widget _bars(AppSettings settings, {required bool oneRow}) {
-    final pages = PagesPill(
-      page: _controller.page,
-      pageCount: _document.pageCount,
-      onOpenPage: (page) => _guard(() => _openPage(page)),
-      onAddPage: () => _guard(_addPage),
-      onShowPages: () => _guard(_showPages),
-    );
-    final tools = ToolPill(controller: _controller);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        spacing: _barGap,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            spacing: _barGap,
-            children: [
-              Flexible(child: _notePill(settings)),
-              pages,
-              if (oneRow) tools,
-            ],
-          ),
-          if (!oneRow) tools,
-          OptionsPill(
-            controller: _controller,
-            onEditBlock: (block) => _guard(() => _editBlock(block)),
-            onOpenLink: (link) => _guard(() => _openLink(link)),
-            onReadInk: (strokes) => _guard(() => _readInk(strokes)),
-            onAddPhoto: () => _guard(() => _addPhoto(ImageSource.gallery)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _workspace(AppSettings settings) => LayoutBuilder(
-    builder: (context, constraints) {
-      final oneRow = constraints.maxWidth >= _oneRowWidth;
-      return ClipRect(
-        child: ListenableBuilder(
-          listenable: _controller,
-          builder: (_, _) => PenActivity(
-            writing: _controller.writing,
-            child: BackdropGroup(
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: DrawingCanvas(
-                      controller: _controller,
-                      setup:
-                          _document.pages[_controller.page.clamp(
-                            0,
-                            _document.pageCount - 1,
-                          )],
-                      assets: _assets,
-                      locked: settings.pageLocked,
-                      fingerDrawing: settings.fingerDrawing,
-                      onStylusDetected: _onStylusDetected,
-                      topInset:
-                          (FloatingPill.height + _barGap) * (oneRow ? 2 : 3),
-                    ),
+  Widget _bars(AppSettings settings) => Padding(
+    padding: const EdgeInsets.fromLTRB(10, _barGap, 10, 0),
+    child: Column(
+      spacing: _barGap,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          spacing: _barGap,
+          children: [
+            GlassBar(
+              children: [
+                BackButton(onPressed: () => Navigator.of(context).pop()),
+              ],
+            ),
+            GlassBar(
+              children: [
+                IconButton(
+                  tooltip: 'All pages',
+                  onPressed: () => _guard(_showPages),
+                  icon: const Icon(Icons.grid_view),
+                ),
+                IconButton(
+                  tooltip: 'Add page',
+                  onPressed: () => _guard(_addPage),
+                  icon: const Icon(Icons.note_add_outlined),
+                ),
+                IconButton(
+                  tooltip: 'Search the web',
+                  isSelected: _browserOpen,
+                  onPressed: () => setState(() => _browserOpen = !_browserOpen),
+                  icon: const Icon(Icons.public),
+                ),
+              ],
+            ),
+            Flexible(
+              child: ToolBar(
+                controller: _controller,
+                leading: [
+                  IconButton(
+                    tooltip: 'Undo',
+                    onPressed: _controller.canUndo ? _controller.undo : null,
+                    icon: const Icon(Icons.undo),
                   ),
-                  _bars(settings, oneRow: oneRow),
+                  IconButton(
+                    tooltip: 'Redo',
+                    onPressed: _controller.canRedo ? _controller.redo : null,
+                    icon: const Icon(Icons.redo),
+                  ),
+                ],
+                trailing: [
+                  _insertMenu(),
+                  IconButton(
+                    tooltip: settings.smartScript
+                        ? 'Smart Script is on'
+                        : 'Smart Script is off',
+                    isSelected: settings.smartScript,
+                    onPressed: _toggleSmartScript,
+                    icon: const Icon(Icons.auto_awesome_outlined),
+                    selectedIcon: const Icon(Icons.auto_awesome),
+                  ),
                 ],
               ),
             ),
+            GlassBar(
+              children: [
+                IconButton(
+                  tooltip: settings.pageLocked ? 'Unlock page' : 'Lock page',
+                  isSelected: settings.pageLocked,
+                  onPressed: _toggleLock,
+                  icon: const Icon(Icons.lock_open),
+                  selectedIcon: const Icon(Icons.lock),
+                ),
+                _moreMenu(settings),
+              ],
+            ),
+          ],
+        ),
+        OptionsBar(
+          controller: _controller,
+          onEditBlock: (block) => _guard(() => _editBlock(block)),
+          onOpenLink: (link) => _guard(() => _openLink(link)),
+          onReadInk: (strokes) => _guard(() => _readInk(strokes)),
+          onAddPhoto: () => _guard(() => _addPhoto(ImageSource.gallery)),
+        ),
+      ],
+    ),
+  );
+
+  Widget _workspace(AppSettings settings) => ClipRect(
+    child: ListenableBuilder(
+      listenable: _controller,
+      builder: (_, _) => PenActivity(
+        writing: _controller.writing,
+        child: BackdropGroup(
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: AbsorbPointer(
+                  absorbing: _openMenu != null,
+                  child: DrawingCanvas(
+                    controller: _controller,
+                    setup:
+                        _document.pages[_controller.page.clamp(
+                          0,
+                          _document.pageCount - 1,
+                        )],
+                    assets: _assets,
+                    locked: settings.pageLocked,
+                    fingerDrawing: settings.fingerDrawing,
+                    onStylusDetected: _onStylusDetected,
+                    topInset: (GlassBar.height + _barGap) * 2,
+                  ),
+                ),
+              ),
+              _bars(settings),
+              Positioned(
+                right: 10,
+                bottom: 10,
+                child: PagesBar(
+                  page: _controller.page,
+                  pageCount: _document.pageCount,
+                  onOpenPage: (page) => _guard(() => _openPage(page)),
+                  onShowPages: () => _guard(_showPages),
+                ),
+              ),
+            ],
           ),
         ),
-      );
-    },
+      ),
+    ),
   );
 
   @override
@@ -628,14 +656,17 @@ class _DrawingEditorState extends ConsumerState<DrawingEditor>
     // The edge back-swipe would close the note mid-word, so it is off while
     // locked. The arrow in the bar always works.
     return PopScope(
-      canPop: !settings.pageLocked,
+      canPop: !settings.pageLocked && _openMenu == null,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) {
+        if (didPop) return;
+        if (_openMenu case final menu?) {
+          menu.close();
+        } else {
           showMessage(context, 'Page is locked. Use the arrow to close.');
         }
       },
       child: Scaffold(
-        backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+        backgroundColor: Theme.of(context).colorScheme.surface,
         body: SafeArea(
           child: BrowserSplit(
             open: _browserOpen,

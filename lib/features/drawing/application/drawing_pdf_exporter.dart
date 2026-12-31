@@ -8,21 +8,35 @@ import '../domain/paper_style.dart';
 import '../domain/premium_ink.dart';
 import '../domain/stroke.dart';
 
+sealed class PdfLayer {
+  const PdfLayer();
+}
+
+class PdfInk extends PdfLayer {
+  const PdfInk(this.stroke);
+  final Stroke stroke;
+}
+
+/// A photo, or a typed block rendered as a picture: the pdf package cannot
+/// shape Hindi text itself.
+class PdfPicture extends PdfLayer {
+  const PdfPicture(this.area, this.bytes);
+  final Rect area;
+  final Uint8List bytes;
+}
+
 class PdfPageContent {
   const PdfPageContent({
     required this.paper,
     this.background,
-    this.images = const [],
-    this.strokes = const [],
+    this.layers = const [],
   });
 
   final PaperStyle paper;
   final Uint8List? background;
 
-  /// Photos, and typed blocks rendered as pictures: the pdf package cannot
-  /// shape Hindi text itself.
-  final List<(Rect, Uint8List)> images;
-  final List<Stroke> strokes;
+  /// From bottom to top.
+  final List<PdfLayer> layers;
 }
 
 /// Vector PDF, one A4 sheet per page of ink.
@@ -53,18 +67,22 @@ Future<Uint8List> buildDrawingPdf({
                   alignment: pw.Alignment.topCenter,
                 ),
               ),
-            for (final (rect, bytes) in page.images)
-              pw.Positioned(
-                left: rect.left * scale,
-                top: rect.top * scale,
-                child: pw.Image(
-                  pw.MemoryImage(bytes),
-                  width: rect.width * scale,
-                  height: rect.height * scale,
-                  fit: pw.BoxFit.fill,
+            for (final item in page.layers)
+              switch (item) {
+                PdfPicture(:final area, :final bytes) => pw.Positioned(
+                  left: area.left * scale,
+                  top: area.top * scale,
+                  child: pw.Image(
+                    pw.MemoryImage(bytes),
+                    width: area.width * scale,
+                    height: area.height * scale,
+                    fit: pw.BoxFit.fill,
+                  ),
                 ),
-              ),
-            layer((canvas) => _paintInk(canvas, page.strokes, scale)),
+                PdfInk(:final stroke) => layer(
+                  (canvas) => _paintInk(canvas, stroke, scale),
+                ),
+              },
           ],
         ),
       ),
@@ -118,27 +136,41 @@ Iterable<Stroke> _flatLayers(Stroke stroke) => stroke.tool != StrokeTool.neon
           ),
       ];
 
-void _paintInk(PdfGraphics canvas, List<Stroke> strokes, double scale) {
+void _paintInk(PdfGraphics canvas, Stroke ink, double scale) {
   // PDF's origin is bottom-left.
   double x(double v) => v * scale;
   double y(double v) => PdfPageFormat.a4.height - v * scale;
-  for (final stroke in strokes.expand(_flatLayers)) {
+  for (final stroke in _flatLayers(ink)) {
     canvas
       ..saveContext()
       ..setGraphicState(PdfGraphicState(opacity: (stroke.color >>> 24) / 255))
       ..setStrokeColor(PdfColor.fromInt(stroke.color | 0xFF000000))
-      ..setLineCap(PdfLineCap.round)
+      ..setLineCap(
+        stroke.tool == StrokeTool.tape ? PdfLineCap.butt : PdfLineCap.round,
+      )
       ..setLineJoin(PdfLineJoin.round);
     final segments = stroke.segments;
-    final ink = PremiumInk.of(stroke.color);
+    final premium = PremiumInk.of(stroke.color);
+    if (stroke.points.length == 1) {
+      // Many viewers draw nothing for a line without length.
+      final dot = segments.single;
+      final color = premium?.colorAt(dot.from).toARGB32() ?? stroke.color;
+      final radius = dot.width / 2 * scale;
+      canvas
+        ..setFillColor(PdfColor.fromInt(color | 0xFF000000))
+        ..drawEllipse(x(dot.from.dx), y(dot.from.dy), radius, radius)
+        ..fillPath()
+        ..restoreContext();
+      continue;
+    }
     for (var i = 0; i < segments.length; i++) {
       final s = segments[i];
       final startsRun =
-          i == 0 || ink != null || segments[i - 1].width != s.width;
+          i == 0 || premium != null || segments[i - 1].width != s.width;
       if (startsRun) {
         if (i > 0) canvas.strokePath();
-        if (ink != null) {
-          final color = ink.colorAt(s.control).toARGB32();
+        if (premium != null) {
+          final color = premium.colorAt(s.control).toARGB32();
           canvas.setStrokeColor(PdfColor.fromInt(color));
         }
         canvas

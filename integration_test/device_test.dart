@@ -27,8 +27,8 @@ void main() {
     final file = File('${folder.path}/sample.pdf');
     final page = PdfPageContent(
       paper: PaperStyle.grid,
-      strokes: [
-        _stroke(0, const [Offset(100, 100), Offset(900, 1300)]),
+      layers: [
+        PdfInk(_stroke(0, const [Offset(100, 100), Offset(900, 1300)])),
       ],
     );
     await file.writeAsBytes(
@@ -48,6 +48,42 @@ void main() {
     expect(image.height, closeTo(2339, 3));
     await file.writeAsString('not a pdf');
     await expectLater(renderer.pageCount(file.path), throwsFormatException);
+  });
+
+  test('a single dot of ink is visible in a PDF', () async {
+    final folder = await getTemporaryDirectory();
+    final file = File('${folder.path}/dot.pdf');
+    const at = Offset(400, 600);
+    final dot = Stroke(
+      id: 'dot',
+      seq: 0,
+      tool: StrokeTool.pen,
+      color: 0xFF000000,
+      width: 8,
+      points: [_point(at)],
+    );
+    await file.writeAsBytes(
+      await buildDrawingPdf(
+        title: 'x',
+        pages: [
+          PdfPageContent(paper: PaperStyle.plain, layers: [PdfInk(dot)]),
+        ],
+      ),
+    );
+    final jpeg = await const PdfPageRenderer().renderPage(
+      file.path,
+      0,
+      maxWidth: 1654,
+      maxHeight: 2339,
+    );
+    final image = (await (await instantiateImageCodec(
+      jpeg,
+    )).getNextFrame()).image;
+    final pixels = (await image.toByteData())!;
+    final scale = image.width / DrawingPage.size.width;
+    final x = (at.dx * scale).round();
+    final y = (at.dy * scale).round();
+    expect(pixels.getUint8((y * image.width + x) * 4), lessThan(90));
   });
 
   test('backup and restore work with Android SQLite', () async {

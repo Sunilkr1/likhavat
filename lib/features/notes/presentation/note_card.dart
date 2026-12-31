@@ -16,18 +16,19 @@ class NoteCard extends StatelessWidget {
   const NoteCard({required this.note, super.key});
   final Note note;
 
-  static const _coverShape = BorderRadius.horizontal(
-    left: Radius.circular(6),
-    right: Radius.circular(16),
+  static const _spine = 24.0;
+  static const _shape = BorderRadius.horizontal(
+    left: Radius.circular(10),
+    right: Radius.circular(14),
   );
 
   /// Notes without a chosen colour are told apart by their type.
-  Color get _coverColor =>
+  Color get _clothColor =>
       NotePalette.colors.elementAtOrNull(note.color)?.$2 ??
       switch (note.type) {
-        NoteType.drawing => brandColor,
-        NoteType.text => brandAccent,
-        NoteType.checklist => const Color(0xFF2E9E6B),
+        NoteType.drawing => const Color(0xFF5B9BF3),
+        NoteType.text => const Color(0xFFF29B6B),
+        NoteType.checklist => const Color(0xFF5FBF93),
       };
 
   @override
@@ -37,58 +38,23 @@ class NoteCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
-          child: Material(
-            color: _coverColor,
-            elevation: 3,
-            shadowColor: Colors.black54,
-            borderRadius: _coverShape,
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => note.isDeleted
-                  ? showMessage(context, 'Restore this note to open it')
-                  : NoteEditorScreen.open(context, note.id),
-              child: Stack(
-                children: [
-                  const Positioned(
-                    left: 0,
-                    top: 0,
-                    bottom: 0,
-                    width: 12,
-                    child: ColoredBox(color: Color(0x2B000000)),
-                  ),
-                  Positioned.fill(
-                    left: 26,
-                    top: 16,
-                    right: 14,
-                    child: _FirstPage(note: note),
-                  ),
-                  if (note.isPinned || note.isFavorite)
-                    Positioned(
-                      right: 8,
-                      top: 8,
-                      child: Container(
-                        padding: const EdgeInsets.all(5),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.surfaceContainer,
-                          borderRadius: BorderRadius.circular(9),
-                        ),
-                        child: Row(
-                          children: [
-                            if (note.isPinned)
-                              const Icon(Icons.push_pin, size: 16),
-                            if (note.isFavorite)
-                              const Icon(
-                                Icons.star,
-                                size: 16,
-                                color: Color(0xFFFF9500),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
+          child: Stack(
+            children: [
+              // The pages underneath.
+              for (final inset in const [0.0, 3.0])
+                Positioned.fill(
+                  left: 10,
+                  top: 8 - inset,
+                  right: inset,
+                  bottom: inset,
+                  child: const _Sheet(),
+                ),
+              Positioned.fill(
+                right: 6,
+                bottom: 6,
+                child: _cover(context, theme),
               ),
-            ),
+            ],
           ),
         ),
         Row(
@@ -122,6 +88,101 @@ class NoteCard extends StatelessWidget {
       ],
     );
   }
+
+  Widget _cover(BuildContext context, ThemeData theme) => Material(
+    color: Colors.white,
+    elevation: 3,
+    shadowColor: const Color(0x66000000),
+    borderRadius: _shape,
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: () => note.isDeleted
+          ? showMessage(context, 'Restore this note to open it')
+          : NoteEditorScreen.open(context, note.id),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            left: _spine,
+            child: _FirstPage(note: note),
+          ),
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: _spine,
+            child: CustomPaint(painter: _ClothSpine(_clothColor)),
+          ),
+          if (note.isPinned || note.isFavorite)
+            Positioned(
+              right: 8,
+              top: 8,
+              child: Container(
+                padding: const EdgeInsets.all(5),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainer,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Row(
+                  children: [
+                    if (note.isPinned) const Icon(Icons.push_pin, size: 16),
+                    if (note.isFavorite)
+                      const Icon(
+                        Icons.star,
+                        size: 16,
+                        color: Color(0xFFFF9500),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// A sheet of the pad below the first page.
+class _Sheet extends StatelessWidget {
+  const _Sheet();
+
+  @override
+  Widget build(BuildContext context) => const DecoratedBox(
+    decoration: BoxDecoration(
+      color: Color(0xFFFAFAFB),
+      borderRadius: BorderRadius.all(Radius.circular(14)),
+      border: Border.fromBorderSide(BorderSide(color: Color(0xFFD9DBE0))),
+    ),
+  );
+}
+
+/// Cloth binding with a row of stitches.
+class _ClothSpine extends CustomPainter {
+  const _ClothSpine(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas
+      ..drawRect(Offset.zero & size, Paint()..color = color)
+      ..drawRect(
+        Rect.fromLTWH(size.width - 2, 0, 2, size.height),
+        Paint()..color = const Color(0x33000000),
+      );
+    final thread = Paint()
+      ..color = const Color(0xE6FFFFFF)
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+    for (var y = 12.0; y < size.height - 12; y += 14) {
+      canvas.drawLine(
+        Offset(size.width * 0.56, y),
+        Offset(size.width * 0.56, y + 7),
+        thread,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ClothSpine oldDelegate) => oldDelegate.color != color;
 }
 
 class _FirstPage extends StatelessWidget {
@@ -129,23 +190,20 @@ class _FirstPage extends StatelessWidget {
   final Note note;
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
-    child: note.type == NoteType.drawing
-        ? NoteThumbnail(note: note)
-        : Container(
-            color: const Color(0xFFFDFDFB),
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-            child: Text.rich(
-              markdownSpan(
-                note.plainText,
-                Theme.of(context).textTheme.bodyMedium!
-                    .copyWith(color: const Color(0xFF2C2C2E)),
-              ),
-              overflow: TextOverflow.fade,
+  Widget build(BuildContext context) => note.type == NoteType.drawing
+      ? NoteThumbnail(note: note)
+      : Container(
+          color: const Color(0xFFFFFFFF),
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+          child: Text.rich(
+            markdownSpan(
+              note.plainText,
+              Theme.of(context).textTheme.bodyMedium!
+                  .copyWith(color: const Color(0xFF2B2B30)),
             ),
+            overflow: TextOverflow.fade,
           ),
-  );
+        );
 }
 
 /// First page of a handwriting note.

@@ -178,6 +178,14 @@ class DrawingController extends ChangeNotifier {
   bool get canUndo => _undo.isNotEmpty;
   bool get canRedo => _redo.isNotEmpty;
   bool get isActive => _gesture != _Gesture.none;
+
+  /// Whether choosing an ink does something right now.
+  bool get takesInk => switch (_tool) {
+    DrawingTool.eraser || DrawingTool.sticker => false,
+    DrawingTool.lasso => hasSelection,
+    _ => true,
+  };
+
   int? get color => _colors[_tool];
   int get laserColor => _colors[DrawingTool.laser]!;
   double get laserWidth => _widths[DrawingTool.laser]!;

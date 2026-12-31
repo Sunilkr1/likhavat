@@ -28,7 +28,7 @@ class LegalScreen extends StatefulWidget {
 
   /// The font licences ask to be shipped with the app.
   static void registerFontLicenses() => LicenseRegistry.addLicense(() async* {
-    for (final font in ['Inter', 'NotoSansDevanagari']) {
+    for (final font in ['Inter', 'Lora', 'NotoSansDevanagari']) {
       final text = await rootBundle.loadString('assets/fonts/$font-OFL.txt');
       yield LicenseEntryWithLineBreaks([font], text);
     }

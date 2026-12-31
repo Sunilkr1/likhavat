@@ -128,7 +128,10 @@ void main() {
       title: 'हिंदी',
       pages: [
         for (final paper in PaperStyle.values)
-          PdfPageContent(paper: paper, strokes: controller.strokes.toList()),
+          PdfPageContent(
+            paper: paper,
+            layers: [for (final stroke in controller.strokes) PdfInk(stroke)],
+          ),
       ],
     );
     expect(String.fromCharCodes(pdf.take(5)), '%PDF-');

@@ -1,11 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/widgets/icon_tile.dart';
 import '../../notes/application/notes_providers.dart';
 import '../../notes/domain/notes_filter.dart';
 import '../../settings/presentation/legal_screen.dart';
 import '../../settings/presentation/settings_screen.dart';
+import '../application/folders_providers.dart';
+import 'folder_actions.dart';
+import 'folder_badge.dart';
 
 class AppSidebar extends ConsumerWidget {
   const AppSidebar({this.onNavigate, super.key});
@@ -15,82 +17,83 @@ class AppSidebar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
     final filter = ref.watch(notesFilterProvider);
-
-    Widget section(
-      NotesSection section,
-      IconData icon,
-      String label,
-      Color color,
-    ) => _SidebarTile(
-      icon: icon,
-      iconColor: color,
-      label: label,
-      selected: filter.section == section,
-      onTap: () {
-        ref.read(notesFilterProvider.notifier).showSection(section);
-        onNavigate?.call();
-      },
-    );
-
+    final folders = ref.watch(foldersProvider).value ?? const [];
+    final notifier = ref.read(notesFilterProvider.notifier);
     return Material(
-      color: Theme.of(context).colorScheme.surfaceContainer
-          .withValues(alpha: onNavigate == null ? 0.6 : 1),
+      color: theme.colorScheme.surface,
       child: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.all(12),
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-                    child: Text(
-                      'Likhavat',
-                      style: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(fontWeight: FontWeight.w700),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            children: [
+              Expanded(
+                child: ListView(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 22),
+                      child: Text(
+                        'Likhavat',
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
-                  ),
-                  section(
-                    NotesSection.all,
-                    Icons.notes,
-                    'All notes',
-                    IconTile.blue,
-                  ),
-                  section(
-                    NotesSection.favorites,
-                    Icons.star,
-                    'Favourites',
-                    IconTile.orange,
-                  ),
-                  section(
-                    NotesSection.trash,
-                    Icons.delete,
-                    'Trash',
-                    IconTile.red,
-                  ),
-                ],
+                    _SidebarTile(
+                      leading: const Icon(Icons.home_outlined),
+                      label: 'Home',
+                      selected: filter.section == NotesSection.all,
+                      onTap: () {
+                        notifier.showSection(NotesSection.all);
+                        onNavigate?.call();
+                      },
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 14, top: 18),
+                      child: Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'Folders',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'New folder',
+                            icon: const Icon(Icons.add),
+                            onPressed: () => createFolder(context, ref),
+                          ),
+                        ],
+                      ),
+                    ),
+                    for (final folder in folders)
+                      _SidebarTile(
+                        leading: FolderBadge(look: folder.look, size: 28),
+                        label: folder.name,
+                        selected: filter.folderId == folder.id,
+                        onTap: () {
+                          notifier.showSection(
+                            NotesSection.folder,
+                            folderId: folder.id,
+                          );
+                          onNavigate?.call();
+                        },
+                      ),
+                  ],
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: _SidebarTile(
-                icon: Icons.shield,
-                iconColor: IconTile.teal,
+              _SidebarTile(
+                leading: const Icon(Icons.shield_outlined),
                 label: 'Privacy and terms',
-                selected: false,
                 onTap: () {
                   onNavigate?.call();
                   LegalScreen.open(context, LegalDocument.privacy);
                 },
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              child: _SidebarTile(
-                icon: Icons.settings,
+              _SidebarTile(
+                leading: const Icon(Icons.settings_outlined),
                 label: 'Settings',
-                selected: false,
                 onTap: () {
                   onNavigate?.call();
                   Navigator.of(context).push(
@@ -100,8 +103,8 @@ class AppSidebar extends ConsumerWidget {
                   );
                 },
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -110,27 +113,27 @@ class AppSidebar extends ConsumerWidget {
 
 class _SidebarTile extends StatelessWidget {
   const _SidebarTile({
-    required this.icon,
+    required this.leading,
     required this.label,
-    required this.selected,
     required this.onTap,
-    this.iconColor = IconTile.grey,
+    this.selected = false,
   });
 
-  final IconData icon;
+  final Widget leading;
   final String label;
   final bool selected;
   final VoidCallback onTap;
-  final Color iconColor;
 
   @override
   Widget build(BuildContext context) => ListTile(
-    leading: IconTile(icon, iconColor),
+    leading: SizedBox(width: 28, child: Center(child: leading)),
     title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
     selected: selected,
-    selectedTileColor: Theme.of(context).colorScheme.secondaryContainer,
-    contentPadding: const EdgeInsets.only(left: 16, right: 4),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    selectedTileColor: Theme.of(context).colorScheme.onSurface
+        .withValues(alpha: 0.08),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+    minTileHeight: 50,
+    shape: const StadiumBorder(),
     onTap: onTap,
   );
 }

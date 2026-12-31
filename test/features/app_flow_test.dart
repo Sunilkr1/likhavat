@@ -7,6 +7,7 @@ import 'package:likhavat/core/database/app_database.dart';
 import 'package:likhavat/core/providers.dart';
 import 'package:likhavat/features/drawing/application/drawing_controller.dart';
 import 'package:likhavat/features/drawing/presentation/drawing_canvas.dart';
+import 'package:likhavat/features/folders/presentation/app_sidebar.dart';
 import 'package:likhavat/features/notes/presentation/note_card.dart';
 import 'package:likhavat/features/splash/presentation/splash_gate.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -47,9 +48,9 @@ void main() {
   }
 
   Future<void> newNote(WidgetTester tester, String type) async {
-    await tester.tap(find.text('New note'));
+    await tester.tap(find.byTooltip('New note'));
     await settle(tester);
-    await tester.tap(find.text(type));
+    await tester.tap(find.text(type).last);
     await settle(tester);
   }
 
@@ -82,7 +83,7 @@ void main() {
       await newNote(tester, type);
       await close(tester);
     }
-    expect(find.textContaining('No notes yet'), findsOneWidget);
+    expect(find.text('Start a new note'), findsOneWidget);
   });
 
   testWidgets('checklist rows can be added and removed', (tester) async {
@@ -116,6 +117,51 @@ void main() {
     await close(tester);
     final rows = await tester.runAsync(() => database.db.query('strokes'));
     expect(rows, hasLength(2));
+  });
+
+  testWidgets('pressing harder gives clearly wider ink', (tester) async {
+    await launch(tester, const Size(1280, 905));
+    await newNote(tester, 'Handwriting');
+    final canvas = find.byType(DrawingCanvas);
+    Future<double> widthAt(double force, int pointer) async {
+      final at = tester.getCenter(canvas) + Offset(0, (pointer - 42) * 20);
+      PointerEvent move(double dx) => PointerMoveEvent(
+        pointer: pointer,
+        kind: PointerDeviceKind.stylus,
+        position: at + Offset(dx, 0),
+        pressure: force,
+        pressureMin: 0,
+      );
+      tester.binding
+        ..handlePointerEvent(
+          PointerDownEvent(
+            pointer: pointer,
+            kind: PointerDeviceKind.stylus,
+            position: at,
+            pressure: force,
+            pressureMin: 0,
+          ),
+        )
+        ..handlePointerEvent(move(30))
+        ..handlePointerEvent(move(60))
+        ..handlePointerEvent(
+          PointerUpEvent(
+            pointer: pointer,
+            kind: PointerDeviceKind.stylus,
+            position: at + const Offset(60, 0),
+          ),
+        );
+      await settle(tester);
+      final strokes = tester.widget<DrawingCanvas>(canvas).controller.strokes;
+      return strokes.last.segments.last.width;
+    }
+
+    // Measured with the tablet's own pencil: a light, normal and hard hand.
+    final light = await widthAt(0.02, 41);
+    final normal = await widthAt(0.083, 42);
+    final hard = await widthAt(0.35, 43);
+    expect(normal, greaterThan(light * 1.2));
+    expect(hard, greaterThan(normal * 1.4));
   });
 
   testWidgets('a locked page stays still and does not close on back', (
@@ -172,15 +218,16 @@ void main() {
 
   testWidgets('a folder gets a panda and its colour', (tester) async {
     await launch(tester, const Size(1280, 905));
-    await tester.tap(find.byTooltip('New folder'));
+    await tester.tap(find.byTooltip('New folder').first);
     await settle(tester);
     await tester.enterText(find.byType(TextField).last, 'Biology');
     await tester.tap(find.text('🐼').last);
     await settle(tester);
     await tester.tap(find.text('Save'));
     await settle(tester);
-    expect(find.text('Biology'), findsOneWidget);
-    expect(find.text('🐼'), findsOneWidget);
+    // In the sidebar and among the notes.
+    expect(find.text('Biology'), findsNWidgets(2));
+    expect(find.text('🐼'), findsNWidgets(2));
   });
 
   testWidgets('settings open the privacy policy', (tester) async {
@@ -249,7 +296,12 @@ void main() {
       await tester.tap(find.byTooltip(shape));
       await settle(tester);
     }
+    await tester.tap(find.byTooltip('All colours'));
+    await settle(tester);
+    await tester.tap(find.text('Shine'));
+    await settle(tester);
     await tester.tap(find.byTooltip('Gold'));
+    await tester.tap(find.text('Use colour'));
     await settle(tester);
     await tester.dragFrom(
       page.topCenter + const Offset(-150, 250),
@@ -296,6 +348,75 @@ void main() {
     expect(find.byType(DrawingCanvas), findsOneWidget);
     await close(tester);
     expect(find.text('First body'), findsOneWidget);
+  });
+
+  testWidgets('closing a menu leaves no ink and keeps the note open', (
+    tester,
+  ) async {
+    await launch(tester, const Size(1280, 905));
+    await newNote(tester, 'Handwriting');
+    final canvas = find.byType(DrawingCanvas);
+    for (final menu in ['More', 'Insert']) {
+      final entry = find.text(menu == 'More' ? 'Rename note' : 'Table');
+      await tester.tap(find.byTooltip(menu));
+      await settle(tester);
+      expect(entry, findsOneWidget);
+      await tester.tapAt(tester.getCenter(canvas));
+      await settle(tester);
+      expect(entry, findsNothing);
+      expect(tester.widget<DrawingCanvas>(canvas).controller.items, isEmpty);
+      await tester.tap(find.byTooltip(menu));
+      await settle(tester);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(entry, findsNothing);
+      expect(canvas, findsOneWidget);
+    }
+  });
+
+  testWidgets('a camera cutout moves the sidebar, not the notes', (
+    tester,
+  ) async {
+    const cutout = 50.0;
+    await launch(tester, const Size(1280, 905));
+    final sidebar = tester.getRect(find.byType(AppSidebar));
+    final title = tester.getTopLeft(find.text('Start a new note'));
+    tester.view.padding = const FakeViewPadding(left: cutout);
+    await settle(tester);
+    expect(
+      tester.getRect(find.byType(AppSidebar)).width,
+      sidebar.width + cutout,
+    );
+    expect(
+      tester.getTopLeft(find.text('Start a new note')).dx,
+      title.dx + cutout / 2,
+    );
+  });
+
+  testWidgets('the pen stays visible when a page is deleted', (tester) async {
+    await launch(tester, const Size(1280, 905));
+    await newNote(tester, 'Handwriting');
+    int pen() => tester
+        .widget<DrawingCanvas>(find.byType(DrawingCanvas))
+        .controller
+        .colorOf(DrawingTool.pen)!;
+    final onPaper = pen();
+    Future<void> tap(Finder target) async {
+      await tester.tap(target);
+      await settle(tester);
+    }
+
+    await tap(find.byTooltip('Add page'));
+    await tester.ensureVisible(find.text('Blackboard'));
+    await tap(find.text('Blackboard'));
+    expect(pen(), 0xFFFFFFFF);
+    await tap(find.byTooltip('Previous page'));
+    expect(pen(), onPaper);
+    await tap(find.byTooltip('More'));
+    await tap(find.text('Delete page'));
+    await tap(find.text('Delete'));
+    expect(find.text('1 / 1'), findsOneWidget);
+    expect(pen(), 0xFFFFFFFF);
   });
 
   testWidgets('the splash ends by itself', (tester) async {

@@ -16,8 +16,8 @@ SystemUiOverlayStyle systemBarStyle(Brightness brightness) =>
 /// Neutral greys with blue controls, after Apple's system colours.
 ThemeData buildTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
-  final blue = Color(dark ? 0xFF0A84FF : 0xFF007AFF);
-  final page = Color(dark ? 0xFF000000 : 0xFFF2F2F7);
+  final blue = Color(dark ? 0xFF4C9BFF : 0xFF2B7DE9);
+  final page = Color(dark ? 0xFF121214 : 0xFFF1F1F3);
   final card = Color(dark ? 0xFF1C1C1E : 0xFFFFFFFF);
   final field = Color(dark ? 0xFF2C2C2E : 0xFFE4E4EA);
   final separator = Color(dark ? 0xFF38383A : 0xFFD1D1D6);

@@ -238,7 +238,7 @@ void main() {
     final pdf = await buildDrawingPdf(
       title: 'x',
       pages: [
-        PdfPageContent(paper: PaperStyle.plain, strokes: [ink]),
+        PdfPageContent(paper: PaperStyle.plain, layers: [PdfInk(ink)]),
       ],
     );
     expect(pdf, isNotEmpty);

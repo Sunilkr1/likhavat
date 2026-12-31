@@ -117,13 +117,16 @@ class NoteExporter {
         final String id => await _assets.read(id),
         _ => null,
       },
-      images: [
+      layers: [
+        // Photos lie below everything else, like on the screen.
         for (final image in items.whereType<PageImage>())
-          (image.bounds, await _assets.read(image.assetId)),
-        for (final block in items.whereType<PageBlock>())
-          (block.bounds.inflate(2), await _blockPng(block)),
+          PdfPicture(image.bounds, await _assets.read(image.assetId)),
+        for (final item in items)
+          if (item is Stroke)
+            PdfInk(item)
+          else if (item is PageBlock)
+            PdfPicture(item.bounds.inflate(2), await _blockPng(item)),
       ],
-      strokes: items.whereType<Stroke>().toList(),
     );
   }
 
@@ -143,10 +146,10 @@ class NoteExporter {
       final Uint8List bytes => await decodeImageFromList(bytes),
       _ => null,
     };
-    final photos = [
-      for (final (rect, bytes) in content.images)
-        (rect, await decodeImageFromList(bytes)),
-    ];
+    final pictures = {
+      for (final layer in content.layers.whereType<PdfPicture>())
+        layer: await decodeImageFromList(layer.bytes),
+    };
     try {
       return await _render((canvas) {
         paintPaper(canvas, content.paper);
@@ -160,22 +163,24 @@ class NoteExporter {
             filterQuality: FilterQuality.medium,
           );
         }
-        for (final (rect, image) in photos) {
-          paintImage(
-            canvas: canvas,
-            rect: rect,
-            image: image,
-            fit: BoxFit.fill,
-            filterQuality: FilterQuality.medium,
-          );
-        }
-        for (final stroke in content.strokes) {
-          paintStroke(canvas, stroke);
+        for (final layer in content.layers) {
+          switch (layer) {
+            case PdfInk(:final stroke):
+              paintStroke(canvas, stroke);
+            case PdfPicture(:final area):
+              paintImage(
+                canvas: canvas,
+                rect: area,
+                image: pictures[layer]!,
+                fit: BoxFit.fill,
+                filterQuality: FilterQuality.medium,
+              );
+          }
         }
       });
     } finally {
       background?.dispose();
-      for (final (_, image) in photos) {
+      for (final image in pictures.values) {
         image.dispose();
       }
     }
